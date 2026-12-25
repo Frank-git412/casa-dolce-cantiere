@@ -183,7 +183,9 @@ const TASKS=[
  {id:'cuc',n:'Cucina',who:'cucine',wl:'un negozio di cucine',base:7800,days:6,deps:['pav']},
  {id:'inf',n:'Infissi',who:'serramentista',wl:'un serramentista',base:8400,days:6,deps:['demo'],ar:1},
  {id:'tin',n:'Tinteggiatura',who:'imbianchino',wl:'un imbianchino',base:2700,days:8,deps:['bag','cuc','inf'],ar:1},
- {id:'parq',n:'Parquet',who:'parquettista',wl:'un parquettista',base:4200,days:12,deps:['pav','tin'],ar:1}];
+ {id:'parq',n:'Parquet',who:'parquettista',wl:'un parquettista',base:4200,days:12,deps:['pav','tin'],ar:1},
+ {id:'pdc',n:'Pompa di calore',who:'termotecnico',wl:'un termotecnico',base:6800,days:6,deps:['ele'],opt:1}];
+const VIS=D=>!D.opt||(S&&S.flags&&S.flags.pdcAsked);
 const TD=Object.fromEntries(TASKS.map(t=>[t.id,t]));
 const A=(n,p,r,v,nero)=>({n,p,r,v,nero});
 const ARTS={
@@ -195,7 +197,8 @@ const ARTS={
  cucine:[A('Mobilificio Telesino',1,.8,1,0),A('Showroom Cucine Benevento',1.5,.95,.8,0),A('Cucina low cost online',.6,.58,1.4,0)],
  serramentista:[A('Infissi Sanniti',1,.8,1,0),A('SerraTech PVC',.85,.68,1.2,0),A('Alluminio Mazzarelli',1.25,.92,.9,0)],
  imbianchino:[A("Antonio 'o pittore",.8,.6,1,1),A('Colorificio Appia',1,.85,1,0),A('Imbiancature Del Grosso',1.15,.92,.9,0)],
- parquettista:[A('Parquet Iannace',1.15,.9,.9,0),A('Legno e Posa Sannio',1,.78,1,0),A('Mimmo il parquettista',.8,.55,1.2,1)]};
+ parquettista:[A('Parquet Iannace',1.15,.9,.9,0),A('Legno e Posa Sannio',1,.78,1,0),A('Mimmo il parquettista',.8,.55,1.2,1)],
+ termotecnico:[A('Clima Service Telese',1.1,.88,1,0),A('Termotecnica Sannita',1,.78,1,0),A("Cugino Enzo 'o frigorista",.75,.55,1.2,1)]};
 
 let S=null,mode='title',ui=null,busy=false,talked=0,pendDate=null,snd=true,actx=null;
 
@@ -428,7 +431,7 @@ async function personalLoan(){
 async function titleMenu(){
  const sv=load();
  const c=await choose('',sv&&!sv.end?['Nuova partita','Continua ('+lbl(sv.d)+')']:['Nuova partita']);
- if(c==1){S=sv;TASKS.forEach(D=>{if(!S.t[D.id])S.t[D.id]={st:'idle'}});mode='play';ttl.hidden=true;upd();await say(`Bentornata, ${S.name}. ${cap(lbl(S.d))}. Il cantiere ti aspetta.`);return}
+ if(c==1){S=sv;TASKS.forEach(D=>{if(!S.t[D.id])S.t[D.id]={st:'idle'}});if(S.flags.pdc!=null&&S.d>=S.flags.pdc)S.flags.pdcAsked=1;mode='play';ttl.hidden=true;upd();await say(`Bentornata, ${S.name}. ${cap(lbl(S.d))}. Il cantiere ti aspetta.`);return}
  ttl.hidden=true;mode='setup';
  while(!(await newGame())){}
  mode='play';save();
@@ -480,10 +483,10 @@ async function startMenu(){
 }
 async function plan(){
  while(true){
-  const opts=TASKS.map(D=>({t:(S.t[D.id].st=='done'?'✓ ':'')+D.n,s:stLabel(D)}));opts.push({t:'Chiudi'});
+  const list=TASKS.filter(VIS);const opts=list.map(D=>({t:(S.t[D.id].st=='done'?'✓ ':'')+D.n,s:stLabel(D)}));opts.push({t:'Chiudi'});
   const c=await choose('PIANO LAVORI',opts,opts.length-1);
   if(c==opts.length-1)return;
-  await taskDetail(TASKS[c]);
+  await taskDetail(list[c]);
  }
 }
 async function taskDetail(D){
@@ -603,6 +606,7 @@ async function preventivo(D,a,ap,pres){
  const start=noSun(S.d+(a.r>.9?6+ri(8):2+ri(6)));
  S.t[D.id]={st:'att',art:ap.art,cost,days,left:days,start,nero,paid:acc,extra:0,hold:0,ev:{}};
  if(!nero)S.fatt+=cost;good();
+ if(D.id=='pdc'){S.ansia=Math.max(0,(S.ansia||0)-2);upd()}
  await say(`Accordo fatto! Acconto pagato ${nero?'in contanti':'con bonifico parlante per il bonus'}. Inizio lavori: ${lbl(start)}.`);
 }
 
@@ -623,6 +627,8 @@ const EV=[
  {f:['parq'],k:'umi',run:async(D,t,a)=>{t.left+=4;st(5);await say(`${a.n} misura il massetto con l'igrometro: "Umidità al 2,8%. Se lo poso adesso tra un anno si imbarca tutto." Quattro giorni di attesa.`)}},
  {f:['parq'],k:'acl',run:async(D,t,a)=>{t.left+=3;st(3);await say('Le doghe devono acclimatarsi in casa prima della posa. Tre giorni con i pacchi di legno in mezzo al soggiorno.')}},
  {f:['parq'],k:'ton',run:async(D,t,a)=>{const c=await choose(`${a.n}: "Il rovere che avevate scelto è fuori produzione. C'è il miele o il grigio sbiancato."`,['Miele','Grigio sbiancato']);st(3);await say(c==0?'Miele. Caldo, accogliente. Va bene così.':'Grigio sbiancato. Molto Instagram. Tua madre dirà "sembra vecchio".')}},
+ {f:['pdc'],k:'ue',run:async(D,t,a)=>{const c=await choose('L\'amministratore di condominio: "L\'unità esterna in facciata non si può mettere, si vede dalla strada."',[{t:'La metto sul terrazzino',s:'+€450, +1 g'},{t:'Chiedo il permesso in assemblea',s:'+5 giorni'}]);if(c==0)extra(t,450,1);else{t.left+=5;st(4);await say('Assemblea condominiale. Due ore di discussione, di cui un\'ora sul colore delle tende. Alla fine: sì.')}}},
+ {f:['pdc'],k:'lin',run:async(D,t,a)=>{extra(t,380,0);await say(`${a.n}: "Per la pompa di calore ci vuole una linea elettrica dedicata dal quadro." Extra €380.`)}},
  {f:['cila'],k:'com',run:async(D,t,a)=>{t.left+=4;st(4);await say('Il Comune di Telese chiede un\'integrazione documentale: manca una planimetria aggiornata. Quattro giorni in più.')}}];
 function extra(t,amt,days){t.extra+=amt;t.left+=days;st(4);if(!t.nero)S.fatt+=amt}
 async function workEvent(D,t,a){
@@ -663,10 +669,11 @@ async function complete(D,t,a){
  if(D.id=='cila')m=`CILA protocollata in Comune! Ora si può demolire.\nSaldo al geometra: ${eur(due)}.`;
  if(D.id=='ele')m+=t.nero&&R()<.6?'\nLa dichiarazione di conformità? "Te la porto la settimana prossima." Non arriverà.':'\nTi consegna la dichiarazione di conformità.';
  await say(m);
+ if(D.id=='pdc'){S.ansia=Math.max(0,(S.ansia||0)-3);upd();await say('Pompa di calore installata e funzionante. La prossima volta che te lo chiedono, puoi rispondere SÌ. E dirlo pure con un certo orgoglio.')}
  if(t.nero&&R()<.4)S.defects.push({d:S.d+5+ri(15),id:D.id});
  if(S.flags.risk&&(D.id=='pav')){S.defects.push({d:S.d+8+ri(10),id:'tubi'});S.flags.risk=0}
  await checkMoney();
- if(TASKS.every(x=>S.t[x.id].st=='done'))await finale();
+ if(!S.end&&TASKS.every(x=>!VIS(x)||S.t[x.id].st=='done'))await finale();
 }
 async function defect(df){
  if(df.id=='tubi'){S.money-=1100;st(12);await sayI('Il vicino di sotto suona: macchia enorme sul soffitto. I vecchi tubi in piombo hanno ceduto. Rompi, ripari, richiudi: €1.100.');return}
@@ -757,11 +764,22 @@ async function hangover(we,note){
  save();upd();
 }
 async function pompaCalore(again){
+ S.flags.pdcAsked=1;
+ const t=S.t.pdc,D=TD.pdc;
+ if(t.st!='idle'){
+  await say(`"Hai chiamato per la pompa di calore?"\n"Sì! ${t.st=='done'?'È pure installata, vieni a sentire che tepore.':t.st=='sopr'?'Viene a fare il sopralluogo.':t.st=='att'?'Iniziano '+lbl(t.start)+'.':'Ci stanno lavorando proprio adesso.'}"\nPer una volta, la risposta giusta.`);
+  S.ansia=Math.max(0,(S.ansia||0)-1);good();upd();return;
+ }
  const a0=S.ansia||0;S.ansia=Math.min(10,a0+3);S.goodRun=0;if(a0<6&&S.ansia>=6)rageDue='ansia';upd();
  impr();
- const c=await choose(again?'Di nuovo, dal nulla:\n"Hai chiamato per la pompa di calore?"\n(Te l\'avevano già chiesto.)':'All\'improvviso, dal nulla:\n"Hai chiamato per la pompa di calore?"',['Sì sì, certo','Quale pompa di calore?!','La chiamo domani']);
- await say(['Non hai chiamato nessuno. Lo sai tu, lo sa lei. L\'ansia sale.','Pompa di calore. Split. Unità esterna. Il condominio. Il bonus. L\'ansia sale di colpo.','"Domani" lo hai detto anche la settimana scorsa. L\'ansia sale.'][c]+`\nANSIA ${S.ansia}/10.`);
+ const c=await choose(again?'Di nuovo, dal nulla:\n"Hai chiamato per la pompa di calore?"\n(Te l\'avevano già chiesto.)':'All\'improvviso, dal nulla:\n"Hai chiamato per la pompa di calore?"',['Sì sì, certo','Quale pompa di calore?!','La chiamo domani','Chiamo subito un termotecnico']);
+ if(c<3)await say(['Non hai chiamato nessuno. Lo sai tu, lo sa lei. L\'ansia sale.','Pompa di calore. Split. Unità esterna. Il condominio. Il bonus. L\'ansia sale di colpo.','"Domani" lo hai detto anche la settimana scorsa. L\'ansia sale.'][c]+`\nANSIA ${S.ansia}/10.\nLa pompa di calore ora è nel piano lavori, sul tavolo.`);
  await maybeRage();
+ if(c==3){
+  const miss=D.deps.filter(x=>['idle','sopr'].includes(S.t[x].st));
+  if(miss.length)await say(`Prima serve un accordo per ${miss.map(x=>TD[x].n).join(' e ')}: la pompa di calore va collegata all'impianto elettrico nuovo. Intanto è nel piano lavori.`);
+  else await callFor(D);
+ }
 }
 async function burnout(){
  await sayI('Crollo. Ti chiudi in macchina sotto casa e piangi con la radio accesa. Va bene così. Domani ti prendi un giorno per te.');
@@ -788,8 +806,8 @@ async function nextDay(quiet){
  const dfs=S.defects.filter(x=>x.d==S.d);S.defects=S.defects.filter(x=>x.d!=S.d);
  for(const df of dfs)await defect(df);
  if(S.flags.pdc==null)S.flags.pdc=S.d+15+ri(30);
- if(S.d==S.flags.pdc)await pompaCalore(false);
- else if(S.d>S.flags.pdc&&R()<.025)await pompaCalore(true);
+ if(!S.end&&S.d==S.flags.pdc)await pompaCalore(false);
+ else if(!S.end&&S.d>S.flags.pdc&&R()<.025)await pompaCalore(true);
  if(!we&&R()<.08)await lifeEvent();
  if(R()<(S.flags.richiama?.35:.12)){if(S.flags.richiama)S.flags.richiama--;await parentCall()}
  if(R()<.06)await adrianaCall();
@@ -808,7 +826,7 @@ async function sleepSkip(){
 async function finale(){
  S.end=1;save();jingle('end');
  await sayAll('Ultimo colpo di pennello. Gli operai se ne vanno. La casa è finita.','Ultimo giro di casa. Niente polvere. Le prese funzionano. La doccia non perde (per ora).');
- const paid=TASKS.reduce((s,D)=>s+S.t[D.id].paid,0),prev=TASKS.reduce((s,D)=>s+S.t[D.id].cost,0);
+ const paid=TASKS.reduce((s,D)=>s+(S.t[D.id].paid||0),0),prev=TASKS.reduce((s,D)=>s+(S.t[D.id].cost||0),0);
  const det=Math.round(S.fatt*.5);
  const forf=isPiva()&&!S.partner;
  const g=S.d<200?'Project manager nata':S.d<300?'Ce l\'hai fatta, con onore':'Sopravvissuta al cantiere';
